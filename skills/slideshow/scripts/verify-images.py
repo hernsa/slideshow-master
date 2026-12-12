@@ -3,7 +3,7 @@
 and fits the size budgets.
 
 Usage: python verify-images.py <deck-dir> [--assets-dir assets]
-Scans build.py for ASSETS / "file" refs and string-literal image names,
+Scans build.py for literal image names and checks the collected library,
 checks each file exists, checks assets/CREDITS.md names it, fails on
 budget breaches (photos <=400KB, backgrounds <=200KB, width <=1920px).
 Exits 0 when all gates pass, 1 with a failure list otherwise.
@@ -37,14 +37,21 @@ def main() -> int:
     failures: list[str] = []
     credits = (assets / "CREDITS.md").read_text(encoding="utf-8", errors="replace") \
         if (assets / "CREDITS.md").exists() else ""
-    if not (assets / "CREDITS.md").exists():
+    # A postcard() or similar helper may construct names at runtime. Collect
+    # records the derivative extension separately from the original format.
+    refs.update(re.findall(r"^- `([a-z][a-z0-9_-]*\.(?:jpg|png))` — ", credits, re.M))
+    for original in (assets / "originals").glob("*"):
+        if original.is_file() and original.suffix.lower() in {".jpg", ".png", ".webp"}:
+            if not any(original.stem + ext in refs for ext in (".jpg", ".png")):
+                failures.append(f"no credited derivative for: {original.name}")
+    if refs and not (assets / "CREDITS.md").exists():
         failures.append("assets/CREDITS.md missing")
     for ref in sorted(refs):
         p = assets / ref
         if not p.exists():
             failures.append(f"missing file: assets/{ref}")
             continue
-        if ref not in credits and Path(ref).stem not in credits:
+        if ref not in credits:
             failures.append(f"no CREDITS.md line for: {ref}")
         size = p.stat().st_size
         budget = BG_BUDGET if ref.startswith("plate_") or "bg" in ref else PHOTO_BUDGET
@@ -55,8 +62,9 @@ def main() -> int:
             with Image.open(p) as im:
                 if im.width > MAX_WIDTH:
                     failures.append(f"too wide: {ref} {im.width}px > {MAX_WIDTH}px")
-        except ImportError:
-            pass
+                im.verify()
+        except (OSError, ValueError, SyntaxError) as exc:
+            failures.append(f"invalid image {ref}: {exc}")
     if failures:
         print(f"{len(failures)} image gate failure(s) in {root}:")
         for f in failures:

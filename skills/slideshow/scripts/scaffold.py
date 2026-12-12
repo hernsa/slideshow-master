@@ -20,7 +20,7 @@ import sys
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 from pathlib import Path
-from PIL import Image, ImageEnhance, ImageFilter
+from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 from pptx import Presentation
 from pptx.util import Inches, Pt
 from pptx.dml.color import RGBColor
@@ -154,12 +154,11 @@ def solid_bg(slide, hex_color):
 def plate(slide, src, brightness, name="bg-plate"):
     """Full-bleed darkened plate (PIL-preprocessed, cached in assets/)."""
     out = ASSETS / ("plate_%s_%d.jpg" % (Path(src).stem, int(brightness * 100)))
-    if not out.exists():
-        im = Image.open(_asset(src)).convert("RGB")
+    with Image.open(_asset(src)) as original:
+        im = ImageOps.fit(ImageOps.exif_transpose(original).convert("RGB"), (1920, 1080))
         im = ImageEnhance.Brightness(im).enhance(brightness)
         im = ImageEnhance.Color(im).enhance(0.92)
-        im = im.filter(ImageFilter.GaussianBlur(2))
-        im.save(out, quality=88)
+        im.filter(ImageFilter.GaussianBlur(2)).save(out, quality=88)
     pic = slide.shapes.add_picture(str(out), Inches(-0.8), Inches(-0.45),
                                    Inches(SW * 1.12), Inches(SH * 1.12))
     pic.name = name
@@ -261,9 +260,16 @@ def diamond_pic(slide, name, src, cx, cy, d, rot=0):
 
 
 def rect_pic(slide, name, src, x, y, w, h, rot=0):
-    """Rectangular photo (name may be None). rot baked in PIL (CCW+)."""
-    pic = slide.shapes.add_picture(str(_rotated(src, rot, "sqrot2")),
-                                   Inches(x), Inches(y), Inches(w), Inches(h))
+    """Editable centered cover crop. Positive rot is counterclockwise."""
+    pic = slide.shapes.add_picture(str(_asset(src)), Inches(x), Inches(y),
+                                   Inches(w), Inches(h))
+    iw, ih = pic.image.size
+    ratio = (iw / ih) / (w / h)
+    if ratio > 1:
+        pic.crop_left = pic.crop_right = (1 - 1 / ratio) / 2
+    else:
+        pic.crop_top = pic.crop_bottom = (1 - ratio) / 2
+    pic.rotation = -rot
     pic.line.color.rgb = _rgb("FFFFFF")
     pic.line.width = Pt(1.0)
     if name:
@@ -546,7 +552,7 @@ def chart(slide, name, x, y, w, h, categories, series, kind="column",
 
 
 def set_notes(slide, text):
-    slide.notes_slide.placeholders[1].text_frame.text = text
+    slide.notes_slide.notes_text_frame.text = text
 
 
 def set_alt(shape, text):
@@ -579,121 +585,69 @@ if __name__ == "__main__":
     main()
 '''
 
-MOTION_TMPL = '''"""Transitions + entrances + renders via PowerPoint COM.
-REBUILD CLEAN: COM doubles effects on re-run — delete the .pptx, run
-build.py, then run this. Never run twice on the same file.
-"""
-import sys
-import subprocess
-import time
+MOTION_TMPL = '''"""Rebuild with build.py before reapplying effects."""
 from pathlib import Path
+from render import render
 
-sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-
-HERE = Path(__file__).parent
-PPTX = HERE / "deck.pptx"  # <-- rename per deck
+HERE = Path(__file__).resolve().parent
+PPTX = HERE / "deck.pptx"
 OUT = HERE / "renders"
 
-# ----- enum constants (from references/engines.md) -----
-MORPH_OBJECT = 3954          # ppEffectMorphByObject
-MORPH_WORD = 3955            # ppEffectMorphByWord
-MORPH_CHAR = 3956            # ppEffectMorphByChar
-FADE = 1793                  # ppEffectFade
-FX_FADE = 10                 # msoAnimEffectFade
-FX_WIPE = 22                 # msoAnimEffectWipe (direction via EffectParameters)
-FX_ZOOM = 26                 # msoAnimEffectZoom (serializes as wipe+scale pair)
-FX_PATH = 86                 # motion-path preset (Path retargeted per call)
-WIPE_UP, WIPE_RIGHT, WIPE_DOWN, WIPE_LEFT = 1, 2, 3, 4  # EffectParameters.Direction
-# All four IDs + all four directions measured live on this box via COM
-# probes (AddEffect -> save -> read back serialized filter/path).
-ON_CLICK = 1                 # triggerOnPageClick
-AFTER_PREV = 3               # triggerAfterPrevious
-ANIMATE_LEVEL_NONE = 0       # animateLevelNone
+FX_FADE, FX_WIPE, FX_ZOOM, FX_PATH = 10, 22, 26, 86
+WIPE_UP, WIPE_RIGHT, WIPE_DOWN, WIPE_LEFT = 1, 2, 3, 4
+WITH_PREV = 2
+FADE_SLIDES = {1}
+CINEMATIC_SLIDES = set()
+STAGGER = [(100, 300), (220, 300), (340, 300)]
 
-# ----- style-locked exceptions (max ~2 per deck) -----
-FADE_SLIDES = {1}            # 1-based: slides that take Fade instead of Morph
-# Example: FADE_SLIDES = {1, 6}
 
-# ----- cinematic exception (Gate 8: ONE slide per deck, named at style lock) -----
-CINEMATIC_SLIDES = set()    # 1-based: e.g. {4} — wipe/zoom/motion-path allowed here
-
-# ----- entrance cadence (shared Gate 8 budget: <=3/slide, 100-150ms apart) -----
-STAGGER = [
-    (100, 300),   # 1st: kicker / headline
-    (220, 300),   # 2nd: body / visual
-    (340, 300),   # 3rd: visual / accent
-]
-
-# ----- COM helpers -----
-def add_fade_entrance(slide, shape, delay_ms, duration_ms=300):
-    """Add a fade entrance effect (after-previous chain)."""
+def _effect(slide, shape, effect, delay_ms, duration_ms):
+    if delay_ms < 0 or duration_ms <= 0:
+        raise ValueError("Invalid animation timing")
+    if effect != FX_FADE and slide.SlideIndex not in CINEMATIC_SLIDES:
+        raise ValueError("Declare the cinematic slide first")
     seq = slide.TimeLine.MainSequence
-    fx = seq.AddEffect(shape, FX_FADE)
-    fx.Timing.TriggerType = AFTER_PREV
-    fx.Timing.TriggerDelayTime = delay_ms / 1000.0
-    fx.Timing.Duration = duration_ms / 1000.0
-    fx.Timing.Accelerate = 0
-    fx.Timing.Decelerate = 0
+    if seq.Count >= 3:
+        raise ValueError("Three effects per slide maximum")
+    fx = seq.AddEffect(shape, effect, 0, WITH_PREV)
+    fx.Timing.Duration = duration_ms / 1000
+    fx.Timing.TriggerDelayTime = delay_ms / 1000
     return fx
 
-def add_wipe_entrance(slide, shape, direction=WIPE_LEFT, delay_ms=100,
-                      duration_ms=300):
-    """Add a wipe entrance (the sanctioned cinematic entrance).
-    direction: WIPE_UP / WIPE_RIGHT / WIPE_DOWN / WIPE_LEFT (left is the deck
-    default). Only call for slides named in CINEMATIC_SLIDES (max one/deck).
-    """
-    seq = slide.TimeLine.MainSequence
-    fx = seq.AddEffect(shape, FX_WIPE)
+
+def add_fade_entrance(slide, shape, delay_ms=100, duration_ms=300):
+    return _effect(slide, shape, FX_FADE, delay_ms, duration_ms)
+
+
+def add_wipe_entrance(slide, shape, direction=WIPE_LEFT, delay_ms=100, duration_ms=300):
+    fx = _effect(slide, shape, FX_WIPE, delay_ms, duration_ms)
     fx.EffectParameters.Direction = direction
-    fx.Timing.TriggerType = AFTER_PREV
-    fx.Timing.TriggerDelayTime = delay_ms / 1000.0
-    fx.Timing.Duration = duration_ms / 1000.0
     return fx
+
 
 def add_zoom_entrance(slide, shape, delay_ms=100, duration_ms=300):
-    """Add a zoom entrance (serializes as a wipe+scale pair — Gate 8 counts
-    it as ONE cinematic entrance on CINEMATIC_SLIDES).
-    Only call for slides named in CINEMATIC_SLIDES (max one/deck).
-    """
-    seq = slide.TimeLine.MainSequence
-    fx = seq.AddEffect(shape, FX_ZOOM)
-    fx.Timing.TriggerType = AFTER_PREV
-    fx.Timing.TriggerDelayTime = delay_ms / 1000.0
-    fx.Timing.Duration = duration_ms / 1000.0
-    return fx
+    return _effect(slide, shape, FX_ZOOM, delay_ms, duration_ms)
+
 
 def stagger_entrances(slide, shapes, base_delays=None):
-    """Apply the cadence table to a list of shapes in reading order.
-    shapes = [("hero", shape_obj), ("body", shape_obj), ("disc", shape_obj)]
-    Returns list of created effects.
-    """
-    delays = base_delays if base_delays is not None else [d for d, _ in STAGGER]
-    dur = STAGGER[0][1]
-    for idx, (name, shp) in enumerate(shapes):
-        if idx >= len(delays):
-            break
-        add_fade_entrance(slide, shp, delays[idx], dur)
-    # keep paragraphs whole (no animate-by-word/char)
-    for _, shp in shapes:
-        try:
-            shp.TextFrame2.Paragraphs[1].AnimationLevel = ANIMATE_LEVEL_NONE
-        except Exception:
-            pass
+    pairs = list(shapes)
+    delays = [d for d, _ in STAGGER] if base_delays is None else base_delays
+    if len(pairs) > len(STAGGER) or len(pairs) > len(delays):
+        raise ValueError("Supply one delay per shape, up to three shapes")
+    return [add_fade_entrance(slide, shape, delays[i], STAGGER[i][1])
+            for i, (_, shape) in enumerate(pairs)]
 
-def parked_flight(slide, shape, from_left_in, to_left_in, duration_ms=1500):
-    """Animate a parked shape flying in from off-canvas.
-    Adds a motion path from (from_left_in, current top) to (to_left_in, current top).
-    Pure animMotion: no entrance filter, so it sits outside the Gate 8 fade budget.
-    Returns the created effect.
-    """
-    seq = slide.TimeLine.MainSequence
-    fx = seq.AddEffect(slide.Shapes(shape.Name), FX_PATH, ANIMATE_LEVEL_NONE, AFTER_PREV)  # path preset, retargeted below
-    # Retarget the preset's motion behavior to a custom left-to-right path
-    fx.Behaviors(1).MotionEffect.Path = (
-        f"M 0 0 L {int((to_left_in - from_left_in) * 914400)} 0"
-    )  # EMU offset
-    fx.Timing.Duration = duration_ms / 1000.0
+
+def parked_flight(slide, shape, from_left_in, to_left_in, duration_ms=1500, delay_ms=0):
+    if isinstance(shape, str):
+        shape = slide.Shapes(shape)
+    if abs(shape.Left / 72 - from_left_in) > 0.01:
+        raise ValueError("Start must match the shape position in inches")
+    dx = (to_left_in - from_left_in) * 72 / slide.Parent.PageSetup.SlideWidth
+    fx = _effect(slide, shape, FX_PATH, delay_ms, duration_ms)
+    fx.Behaviors(1).MotionEffect.Path = f"M 0 0 L {dx:.8f} 0 E"
     return fx
+
 
 def check_anchor_continuity(pres, anchor_names):
     """Assert that named anchors exist on consecutive slides.
@@ -703,7 +657,7 @@ def check_anchor_continuity(pres, anchor_names):
     pairs = 0
     warns = []
     for i, slide in enumerate(pres.Slides, start=1):
-        names = {s.name for s in slide.Shapes if s.name}
+        names = {s.Name for s in slide.Shapes if s.Name}
         if prev is not None:
             common = anchor_names & names & prev
             if common:
@@ -714,56 +668,13 @@ def check_anchor_continuity(pres, anchor_names):
     return pairs, warns
 
 
-def main():
-    subprocess.run(["taskkill", "/F", "/IM", "POWERPNT.EXE"],
-                   capture_output=True)
-    time.sleep(2)
-    from win32com.client.gencache import EnsureDispatch
-    app = EnsureDispatch("PowerPoint.Application")
-    app.DisplayAlerts = 0  # ppAlertsNone
-    pres = app.Presentations.Open(str(PPTX), WithWindow=False)
-
-    # ----- TRANSITIONS -----
-    for i, slide in enumerate(pres.Slides, start=1):
-        slide.SlideShowTransition.EntryEffect = (
-            FADE if i in FADE_SLIDES else MORPH_OBJECT)
-        slide.SlideShowTransition.AdvanceOnTime = False
-        slide.SlideShowTransition.AdvanceOnClick = True
-
-    # ----- ENTRANCES (per visual-plan Entrances: lines) -----
-    # Example pattern for slide 3 (photo-collage disc rotation anchor):
-    # slide3 = pres.Slides(3)
-    # disc = slide3.Shapes("disc")
-    # add_fade_entrance(slide3, disc, 300)  # disc itself enters late
-    #
-    # Example staggered entrances on slide 2:
-    # slide2 = pres.Slides(2)
-    # kicker = slide2.Shapes("kicker")
-    # hero = slide2.Shapes("hero")
-    # sub = slide2.Shapes("sub")
-    # stagger_entrances(slide2, [("kicker", kicker), ("hero", hero), ("sub", sub)])
-
-    # Add per-slide blocks here following the visual-plan Entrances: lines.
-
-    OUT.mkdir(exist_ok=True)
-    for i, slide in enumerate(pres.Slides, start=1):
-        slide.Export(str(OUT / ("s%d.png" % i)), "PNG", 1920, 1080)
-
-    # ----- continuity sanity check (reads plan, not enforced) -----
-    # anchors = {"hero", "sub", "disc", "scrim-left", "tile-1", "tile-2", "tile-3", "tile-4"}
-    # pairs, warns = check_anchor_continuity(pres, anchors)
-    # for w in warns:
-    #     print("warn:", w)
-    # print(f"continuity pairs: {pairs}/{len(pres.Slides)-1}")
-
-    pres.Save()  # transitions live in the file, not just the session
-    pres.Close()
-    app.Quit()
-    print("renders in", OUT)
+def animate(pres):
+    # Example: stagger_entrances(pres.Slides(1), [("hero", pres.Slides(1).Shapes("hero"))])
+    return None
 
 
 if __name__ == "__main__":
-    main()
+    render(PPTX, OUT, FADE_SLIDES, animate)
 '''
 
 VERIFY_EXTRA_TMPL = '''"""Deck-specific asserts beyond scripts/verify-pptx.py.
@@ -805,31 +716,21 @@ if __name__ == "__main__":
     main()
 '''
 
-RESEARCH_STUB = '''# Research notes (ship-blocking)
-
-One section per planned slide: 4-8 content bullets + a 2-source log per slide.
-Fewer than ~60 words of distinct facts per slide = redo. Verify APIs/specs live;
-mark anything unverified as `[unverified]`.
-
-## Slide 1 - <title>
-- <fact>
-- <fact>
-- Sources: <source 1>; <source 2>
+RESEARCH_STUB = '''# Evidence
+Audience question and proposed answer:
+Source and location | Observation | Interpretation | Limits
 '''
 
-VISUAL_PLAN_STUB = '''# Visual plan (ship-blocking)
+VISUAL_PLAN_STUB = '''# Direction
+Audience change and last line:
+Two visual ideas; why one fits the evidence better:
+Recurring object, type roles and contrast:
 
-One block per slide, in z-order, using the generate-pptx section-9 grammar.
-Copy the matching layout-template recipe's spec block and fill in real values.
-
-Slide 1 - <title>                      bg: surface
-  Template: <framing|photo-hero|photo-collage|pastel-collage|display-type|annotation-stage|showcase|motion>
-  Text runs:   hero "<line>" {--t-hero} ; body <n> lines {--t-body}
-  Z-order:     bg -> <decor> -> <photo> -> copy
-  Images:      assets/<NN>_<name>.jpg (<role>)
-  Entrances:   <none | fade x N>
-  Anchors:     <name> (static) ; <name> parked 14.5in -> <x>in
-  Done when:   <objective check>
+## Per page
+Spoken claim → proof → first fixation → second fixation
+Asset, crop, bounds, layer order and negative space:
+Hold / move / cut; named object and destination; automatic timing:
+Failure test at thumbnail and full size:
 '''
 
 
@@ -837,12 +738,20 @@ def main():
     if len(sys.argv) != 2:
         print("usage: python scaffold.py <deck-dir>")
         sys.exit(1)
-    root = Path(sys.argv[1])
+    scaffold(Path(sys.argv[1]))
+
+
+def scaffold(root, build=BUILD_TMPL, motion=MOTION_TMPL):
+    outputs = ("build.py", "motion.py", "render.py", "verify_extra.py",
+               "research-notes.md", "visual-plan.md", "deck.pptx")
+    if any((root / name).exists() for name in outputs):
+        sys.exit("Project files already exist; use a fresh directory.")
     root.mkdir(parents=True, exist_ok=True)
     (root / "assets").mkdir(exist_ok=True)
     (root / "renders").mkdir(exist_ok=True)
-    (root / "build.py").write_text(BUILD_TMPL, encoding="utf-8")
-    (root / "motion.py").write_text(MOTION_TMPL, encoding="utf-8")
+    (root / "render.py").write_bytes(Path(__file__).with_name("render.py").read_bytes())
+    (root / "build.py").write_text(build, encoding="utf-8")
+    (root / "motion.py").write_text(motion, encoding="utf-8")
     (root / "verify_extra.py").write_text(VERIFY_EXTRA_TMPL,
                                           encoding="utf-8")
     (root / "research-notes.md").write_text(RESEARCH_STUB, encoding="utf-8")

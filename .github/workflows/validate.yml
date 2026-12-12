@@ -19,8 +19,8 @@ jobs:
       - name: Repo checks (frontmatter, indexes, Gate 6)
         run: python scripts/check-repo.py
       - name: Scripts compile / syntax check
+        run: python -m compileall -q skills/slideshow/scripts
+      - name: Exercise generated projects and saved slide XML
         run: |
-          python -m py_compile skills/slideshow/scripts/scaffold.py
-          python -m py_compile skills/slideshow/scripts/render.py
-          python -m py_compile skills/slideshow/scripts/verify-pptx.py
-          python -m py_compile skills/slideshow/scripts/verify-images.py
+          python -m pip install python-pptx Pillow
+          python -m unittest discover -s tests

@@ -1,10 +1,12 @@
 # Decorations — freeform blobs, rings, confetti (PPTX-native)
 
-> Organic feel comes from decorative freeforms layered BEHIND clean photos —
-> never from masking the photos. Pick ONE organic device per deck
-> (blob-behind / tile-cluster / arch) and never mix.
+> Give the decoration a job. A piece of tape fixes a photograph to a page;
+> a pin locates a city; an underline calls out the disputed figure. If
+> removing it improves the reading order, leave it out. For a tactile
+> collage, source real paper or transparent tape via `media/images.md`.
+> Keep callouts and labels editable. Reuse materials, vary their placement.
 
-## 1. The three devices
+## 1. Three native starting points
 
 - **Blob-behind** (pastel/community decks): 2–3 large freeform blobs at
   10–20% tint of the accent, tucked behind plates and cards. Draw with

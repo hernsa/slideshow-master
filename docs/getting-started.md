@@ -1,44 +1,29 @@
-# Getting started
+# Build a deck
 
-Build a real .pptx deck with the slideshow skill in five commands.
-Requires Python 3.12+, `python -m pip install python-pptx Pillow
-pywin32`, and desktop PowerPoint 2019+/365 (Windows) for motion.
+From `skills/slideshow/` install `python -m pip install python-pptx Pillow`.
+On Windows with PowerPoint 365 also run `python -m pip install pywin32`.
 
-## 1. Route
+## Run the example
 
-Read `skills/slideshow/SKILL.md`, then load `workflows/generate-pptx.md`
-plus the ONE mode file your request maps to (`references/modes/`).
-
-## 2. Lock the design
-
-Answer Intake, write the one-line Design Read, lock the style: ONE
-palette, 3–8 shape vocabulary + one moving object, one organic device,
-3–4-stop value ramp, type tiers, section template, ONE transition.
-
-## 3. Research + plan (both ship-blocking)
-
-Write `research-notes.md` (4–8 bullets + 2-source log per slide) and
-`visual-plan.md` (one spec block per slide in z-order with `Done
-when:`). Get the nod on all three artifacts before building.
-
-## 4. Scaffold + build
+Use a photograph of produce with one conspicuous red detail near the center.
+Replace the example path and credit with your own. Use a fresh destination.
 
 ```powershell
-# Point at the installed skill dir once, then work in a FRESH deck folder
-# (never inside the skill repo — the skill ships read-only templates).
-$skill = "C:\path\to\skills\slideshow"
-python "$skill\scripts\scaffold.py" my-talk
-cd my-talk
-# fill build.py from visual-plan.md, source photos to assets/ + CREDITS.md
-python build.py
-python motion.py
-python "$skill\scripts\verify-pptx.py" deck.pptx
-python "$skill\scripts\verify-images.py" .
+python scripts/example.py market shelf.jpg --credit "Photo by the presenter"
+python scripts/verify-images.py market
+python scripts/verify-pptx.py market/deck.pptx --content-only
+python market/motion.py
+python scripts/verify-pptx.py market/deck.pptx --cinematic 3
 ```
 
-## 5. Verify + ship
+Inspect `market/renders/`. Play the file: the title builds automatically,
+the photograph changes scale on Next, then a diagram isolates the principle.
+If the crop misses the subject, adjust the placement in `market/build.py`.
+Rebuild with `python market/build.py` before repeating the motion pass.
 
-Run the 5-step pre-ship run (`references/verify-checklist.md` bottom):
-structure, assets, deck asserts, read every render by eye, COM hygiene.
-Ship `deck.pptx` + `renders/` (+ handout PDF on request) with the
-filled ship record.
+## Start your own
+
+Run `python scripts/scaffold.py talk`. Follow [the workflow](../skills/slideshow/workflows/generate-pptx.md).
+Edit `talk/build.py` and `talk/motion.py`. Run `python talk/build.py` then
+the checks above with `talk` in place of `market`. Omit `--cinematic 3`
+unless slide 3 uses the special effects. Keep source files with the assets.

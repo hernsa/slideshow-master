@@ -31,4 +31,4 @@ handout, not a slide — cut it.
 
 - No pie charts (angles lie), no 3D anything, no MSO theme-color fills
   (explicit RGB — theme slots shift between machines).
-- Chart/table data MUST match research-notes numbers verbatim (Gate 2).
+- Chart/table data MUST match research-notes numbers verbatim.

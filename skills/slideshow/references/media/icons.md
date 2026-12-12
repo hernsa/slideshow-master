@@ -1,12 +1,13 @@
 # Icons — inline vector glyphs, zero emoji (PPTX-native)
 
-> Icons are drawn as native PowerPoint shapes, not pictures. No emoji
-> anywhere — PowerPoint renders color-emoji inconsistently across machines
-> and it reads as slop. Grep the OOXML for emoji codepoints in review.
+> Use native shapes for simple diagrams. For a recognizable object, brand
+> mark or illustrated pin, source a consistent set of transparent assets
+> and credit the creator (see `images.md`). Embed them so the deck works
+> offline without relying on platform-specific emoji fonts.
 
-## 1. The icon set (draw, don't import)
+## 1. Building a native set
 
-Build every icon from 2–4 native shapes: rounded rects, ellipses, triangles
+Build simple icons from 2–4 native shapes: rounded rects, ellipses, triangles
 (freeform), and straight connectors. Proven dozen: pin, arrow, check, play,
 leaf, wave, book, chip, mic, star, quote-mark, calendar. One weight
 (2.25pt lines or solid fills), one accent color per deck.

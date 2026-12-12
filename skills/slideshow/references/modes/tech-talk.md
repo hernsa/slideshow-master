@@ -26,6 +26,6 @@ carries the proof. Slides never duplicate what the demo shows.
 ## PPTX notes
 
 - Moving object: the product raster (slides 1 → 4 → 7).
-- Raster floor is heavier here: demo screenshots count as rasters —
+- For demo evidence use screenshots —
   capture at 1920px, never photograph a screen.
 - Entrances: code slide gets none (static, readable instantly).

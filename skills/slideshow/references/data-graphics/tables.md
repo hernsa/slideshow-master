@@ -24,5 +24,5 @@ transition + `NO-NOTES` exempt, (d) speaker-notes handout.
 ## 3. Don'ts
 
 - No merged-header mazes, no nested tables, no images inside cells.
-- Table numbers match research-notes verbatim (Gate 2) — no rounding
+- Table numbers match research-notes verbatim — no rounding
   surprises between the table and the spoken script.

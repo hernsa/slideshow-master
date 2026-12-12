@@ -36,7 +36,7 @@ skills here — that would dilute the repo's single purpose.
 - No hypophora, no filler. Instructions must be actionable and specific.
 - No purple-blue AI gradients, no three-equal-card rows
   (see `references/decorations.md` and the style files' anti-slop rules).
-- Code samples in demos: max 12 lines, line numbers on, Shiki dual theme.
+- Code on slides: editable monospace text; highlight the lines being discussed.
 - User instructions (this file, README, direct requests) take precedence over
   the skill's own guidance.
 
@@ -44,8 +44,6 @@ skills here — that would dilute the repo's single purpose.
 
 ```bash
 python scripts/check-repo.py  # frontmatter + index JSONs + Gate 6 (exit 1 on failure)
-python -m py_compile skills/slideshow/scripts/verify-images.py  # scripts compile
-python -m py_compile skills/slideshow/scripts/verify-pptx.py
-python -m py_compile skills/slideshow/scripts/scaffold.py
-python -m py_compile skills/slideshow/scripts/render.py
+python -m compileall -q skills/slideshow/scripts
+python -m unittest discover -s tests
 ```
