@@ -36,6 +36,18 @@ def check_motion(root, cinematic, shared):
             effects.append(node)
     if any(c.get("evt") in ("onClick", "onDblClick") for c in root.iter(qn("p:cond"))):
         yield "click-trigger condition"
+    ids = {node.get("id") for node in root.iter(qn("p:cNvPr"))}
+    for target in root.iter(qn("p:spTgt")):
+        if target.get("spid") not in ids:
+            yield "animation target does not exist"
+    for node in root.iter(qn("p:cTn")):
+        value = node.get("dur")
+        if value and value.isdigit() and int(value) > 10000:
+            yield "animation duration exceeds 10 seconds"
+    for node in root.iter(qn("p:cond")):
+        value = node.get("delay")
+        if value and value.isdigit() and int(value) > 10000:
+            yield "animation delay exceeds 10 seconds"
     if len(effects) > 3:
         yield f"animation budget exceeded ({len(effects)}/3)"
     allowed = {"10", "22", "26"} if cinematic else {"10"}
@@ -85,11 +97,11 @@ def main():
                             shape.left + shape.width > deck.slide_width + 9144 or
                             shape.top + shape.height > deck.slide_height + 9144):
                         issues.append(f"text outside canvas: {shape.name}")
-        anchors = {n for n in names if not re.fullmatch(r".+ \d+", n) or n.startswith("!!")}
+        anchors = {n for n in names if n.startswith("!!")}
         issues.extend(f"duplicate Morph name: {n}" for n in names if n.startswith("!!") and names[n] > 1)
         print(f"slide {i}:", end=" ")
         if not args.content_only:
-            issues.extend(check_motion(slide._element, i == args.cinematic, i == 1 or anchors & previous))
+            issues.extend(check_motion(slide._element, i == args.cinematic, i > 1 and anchors & previous))
         previous = anchors
         print("; ".join(issues) or "OK")
         errors.extend(issues)

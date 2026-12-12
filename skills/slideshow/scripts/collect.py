@@ -77,13 +77,27 @@ def collect(manifest):
             im.thumbnail((300, 180))
             board.paste(im, (x + (320 - im.width) // 2, y + (196 - im.height) // 2),
                         im if im.mode == "RGBA" else None)
+        staged_credits = stage / "CREDITS.md"
+        prior = credits.read_bytes() if credits.exists() else None
+        staged_credits.write_text((prior.decode("utf-8") if prior else "") + "\n" + "".join(lines), encoding="utf-8")
+        staged_sheet = Path(temp) / "contact.jpg"
+        board.save(staged_sheet, quality=90)
         (assets / "originals").mkdir(parents=True, exist_ok=True)
-        for file in stage.rglob("*"):
-            if file.is_file():
-                file.rename(assets / file.relative_to(stage))
-        with credits.open("a", encoding="utf-8") as output:
-            output.write("\n" + "".join(lines))
-        board.save(sheet, quality=90)
+        published = []
+        try:
+            for file in list((stage / "originals").iterdir()) + list(stage.glob("*.jpg")) + list(stage.glob("*.png")):
+                if file == staged_sheet: continue
+                destination = assets / file.relative_to(stage)
+                file.rename(destination)
+                published.append(destination)
+            staged_credits.replace(credits)
+            staged_sheet.replace(sheet)
+        except BaseException:
+            for file in published:
+                file.unlink(missing_ok=True)
+            if prior is None: credits.unlink(missing_ok=True)
+            else: credits.write_bytes(prior)
+            raise
     print("Inspect", sheet)
 
 

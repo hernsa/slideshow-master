@@ -259,16 +259,20 @@ def diamond_pic(slide, name, src, cx, cy, d, rot=0):
     return pic
 
 
-def rect_pic(slide, name, src, x, y, w, h, rot=0):
-    """Editable centered cover crop. Positive rot is counterclockwise."""
+def rect_pic(slide, name, src, x, y, w, h, rot=0, focus=(.5, .5)):
+    """Editable cover crop, with normalized horizontal/vertical crop focus."""
+    if any(not 0 <= value <= 1 for value in focus):
+        raise ValueError("crop focus must be between zero and one")
     pic = slide.shapes.add_picture(str(_asset(src)), Inches(x), Inches(y),
                                    Inches(w), Inches(h))
     iw, ih = pic.image.size
     ratio = (iw / ih) / (w / h)
     if ratio > 1:
-        pic.crop_left = pic.crop_right = (1 - 1 / ratio) / 2
+        pic.crop_left = (1 - 1 / ratio) * focus[0]
+        pic.crop_right = (1 - 1 / ratio) * (1 - focus[0])
     else:
-        pic.crop_top = pic.crop_bottom = (1 - ratio) / 2
+        pic.crop_top = (1 - ratio) * focus[1]
+        pic.crop_bottom = (1 - ratio) * (1 - focus[1])
     pic.rotation = -rot
     pic.line.color.rgb = _rgb("FFFFFF")
     pic.line.width = Pt(1.0)
@@ -291,14 +295,14 @@ def kicker(slide, text, x, y, color, name=None):
 
 def _accent_box(slide, left, top, width, height, text, size, color,
                 accent, accent_color, bold, align, name, mono,
-                line_spacing, space_after):
+                line_spacing, space_after, font=None):
     box = add_text(slide, left, top, width, height, name=name,
                    align=_align(align))
     tf = box.text_frame
     p = tf.paragraphs[0]
     p.space_after = space_after
     p.line_spacing = line_spacing
-    font = "Consolas" if mono else None
+    font = "Consolas" if mono else font
     if accent and accent in text:
         pre, _, post = text.partition(accent)
         if pre:
@@ -312,17 +316,17 @@ def _accent_box(slide, left, top, width, height, text, size, color,
 
 
 def title(slide, text, x, y, w, size=44, color=INK, accent=None,
-          accent_color=None, align="left", name=None, mono=False):
+          accent_color=None, align="left", name=None, mono=False, font=None):
     return _accent_box(slide, x, y, w, _height(size), text, size, color,
                        accent, accent_color or ACCENT, True, align, name,
-                       mono, 1.0, Pt(8))
+                       mono, 1.0, Pt(8), font)
 
 
 def body(slide, text, x, y, w, size=16, color=INK, accent=None,
-         accent_color=None, align="left", name=None, mono=False):
+         accent_color=None, align="left", name=None, mono=False, font=None):
     return _accent_box(slide, x, y, w, _height(size) * 2.2, text, size, color,
                        accent, accent_color or ACCENT, False, align, name,
-                       mono, 1.35, Pt(4))
+                       mono, 1.35, Pt(4), font)
 
 
 def gloss(slide, text, x, y, w, color=MUTED, size=11, name=None):
@@ -504,7 +508,10 @@ def table(slide, name, x, y, w, h, rows, header_fill=ACCENT,
             p = tf.paragraphs[0]
             p.text = ""
             if r == 0:
-                _run(p, val, header_size, "FFFFFF", bold=True)
+                values = [int(header_fill[j:j+2], 16) / 255 for j in (0, 2, 4)]
+                linear = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in values]
+                luminance = sum(v * w for v, w in zip(linear, (.2126, .7152, .0722)))
+                _run(p, val, header_size, "000000" if luminance > .179 else "FFFFFF", bold=True)
             else:
                 _run(p, val, body_size, INK)
     gf.name = name
@@ -529,7 +536,10 @@ def chart(slide, name, x, y, w, h, categories, series, kind="column",
     gf = slide.shapes.add_chart(ctype, Inches(x), Inches(y), Inches(w),
                                 Inches(h), cd)
     ch = gf.chart
-    ch.has_legend = False
+    ch.has_legend = len(series) > 1
+    if ch.has_legend:
+        ch.legend.font.size = Pt(14)
+        ch.legend.font.color.rgb = _rgb(INK)
     ch.value_axis.has_major_gridlines = False
     for ax in (ch.category_axis, ch.value_axis):
         ax.tick_labels.font.size = Pt(12)

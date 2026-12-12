@@ -93,7 +93,7 @@ class Native(unittest.TestCase):
     def test_manual(self):
         self.assertEqual(self.verify().returncode, 0)
         self.assertIn("advance", self.verify("", 'advClick="0"').stdout)
-        self.assertEqual(self.verify(transition='<m:morph xmlns:m="http://schemas.microsoft.com/office/powerpoint/2015/09/main"/>').returncode, 0)
+        self.assertEqual(self.verify(transition='<m:morph xmlns:m="http://schemas.microsoft.com/office/powerpoint/2015/09/main"/>').returncode, 1)
 
     def test_click(self):
         self.assertIn("click-trigger", self.verify('<p:cTn nodeType="clickEffect"/>').stdout)

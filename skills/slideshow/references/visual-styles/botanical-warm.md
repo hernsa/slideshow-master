@@ -7,12 +7,12 @@
 
 ## Palette (explicit RGB — paste into build.py)
 
-- BG `#1C1917`
-- INK `#FAF7F0`
+- BG `#FAF7F0`
+- INK `#1C1917`
 - ACCENT `#4ADE80`
 - ACCENT2 `#FB923C`
-- MUTED `#A8A29E`
-- CARD `#292524`
+- MUTED `#635B50`
+- CARD `#EEE5D5`
 
 ## Type
 
