@@ -96,7 +96,7 @@ def animate(pres):
 
 
 if __name__ == "__main__":
-    render(PPTX, OUT, set(), animate)
+    render(PPTX, OUT, {1}, animate, morphs={2, 3})
 '''
 
 
