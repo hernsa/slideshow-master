@@ -113,7 +113,7 @@ class Regressions(unittest.TestCase):
 
         app = types.SimpleNamespace(Presentations=types.SimpleNamespace(Open=open_deck))
         fake = types.SimpleNamespace(EnsureDispatch=lambda _: app)
-        with patch.object(module, "_unused", None, create=True):
+        with patch.object(module.shutil, "copyfile", wraps=module.shutil.copyfile):
             module._render_with_app(app, deck, out, __import__("hashlib").sha256(deck.read_bytes()).digest(), (1,), None, ())
             self.assertFalse((out / "s3.png").exists())
             deck.write_bytes(b"old deck")

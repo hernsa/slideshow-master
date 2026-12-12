@@ -41,7 +41,7 @@ def main():
     for i in range(11):
         dot(s, "sample-%d" % i, 1.1 + 1.11*i, 3.73, .91,
             TOMATO if i == 5 else "55895D")
-    body(s, "6", 6.10, 4.35, .9, 22, PAPER)
+    body(s, "6", 6.20, 4.35, .9, 22, PAPER, align="center")
     body(s, "Keep one red.", .62, 5.59, 6, 29, PAPER, name="rule")
     body(s, "Let the greens do the work.", .62, 6.25, 9, 21, PAPER, name="answer")
     dot(s, "traveller", 13.85, 3.73, .18, PAPER)
