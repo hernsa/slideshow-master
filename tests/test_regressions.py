@@ -11,6 +11,7 @@ from PIL import Image
 from pptx import Presentation
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "skills/slideshow/scripts"
+sys.path.insert(0, str(SCRIPTS))
 
 
 class Regressions(unittest.TestCase):
@@ -117,8 +118,9 @@ class Regressions(unittest.TestCase):
             module._render_with_app(app, deck, out, __import__("hashlib").sha256(deck.read_bytes()).digest(), (1,), None, ())
             self.assertFalse((out / "s3.png").exists())
             deck.write_bytes(b"old deck")
-            old = {p.name: p.read_bytes() for p in out.iterdir()}
-            copy = module.shutil.copyfile
+            old = {p.name: p.read_bytes() for p in out.iterdir() if p.is_file()}
+            import publication
+            copy = publication.atomic_copy
             failed = False
             def fail_once(src, dest):
                 nonlocal failed
@@ -126,11 +128,11 @@ class Regressions(unittest.TestCase):
                     failed = True
                     raise PermissionError("simulated busy preview")
                 return copy(src, dest)
-            with patch.object(module.shutil, "copyfile", fail_once):
+            with patch.object(publication, "atomic_copy", fail_once):
                 with self.assertRaises(PermissionError):
                     module._render_with_app(app, deck, out, __import__("hashlib").sha256(deck.read_bytes()).digest(), (1,), None, ())
             self.assertEqual(deck.read_bytes(), b"old deck")
-            self.assertEqual(old, {p.name: p.read_bytes() for p in out.iterdir()})
+            self.assertEqual(old, {p.name: p.read_bytes() for p in out.iterdir() if p.is_file()})
 
     def test_table_and_chart_defaults(self):
         spec = importlib.util.spec_from_file_location("scaffold", SCRIPTS / "scaffold.py")
