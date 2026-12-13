@@ -759,7 +759,8 @@ def scaffold(root, build=BUILD_TMPL, motion=MOTION_TMPL):
     root.mkdir(parents=True, exist_ok=True)
     (root / "assets").mkdir(exist_ok=True)
     (root / "renders").mkdir(exist_ok=True)
-    (root / "render.py").write_bytes(Path(__file__).with_name("render.py").read_bytes())
+    for helper in ("render.py", "publication.py", "playback.py"):
+        (root / helper).write_bytes(Path(__file__).with_name(helper).read_bytes())
     (root / "build.py").write_text(build, encoding="utf-8")
     (root / "motion.py").write_text(motion, encoding="utf-8")
     (root / "verify_extra.py").write_text(VERIFY_EXTRA_TMPL,
